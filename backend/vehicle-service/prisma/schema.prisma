@@ -1,0 +1,38 @@
+// ─── Vehicle Service Schema ───────────────────────────────────────────────────
+// Owns: Vehicle, Position
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+   url      = env("DATABASE_URL")
+
+}
+
+enum VehicleType {
+  CAR
+  TRUCK
+  BUS
+  MOTORCYCLE
+  EMERGENCY
+}
+
+model Vehicle {
+  id          String      @id @default(uuid())
+  plateNumber String      @unique
+  type        VehicleType
+  ownerId     String      // references User.id in auth-service
+  positions   Position[]
+  createdAt   DateTime    @default(now())
+}
+
+model Position {
+  id        String   @id @default(uuid())
+  latitude  Float
+  longitude Float
+  timestamp DateTime @default(now())
+  vehicle   Vehicle  @relation(fields: [vehicleId], references: [id])
+  vehicleId String
+}
