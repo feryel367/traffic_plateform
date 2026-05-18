@@ -40,7 +40,8 @@ export class AuthResolver {
   users() {
     return this.authService.findAll();
   }
-
+  
+  
   @Mutation(() => User, { description: 'Update a user role — ADMIN only' })
   @UseGuards(JwtGuard, RolesGuard)
   @Roles('ADMIN')
