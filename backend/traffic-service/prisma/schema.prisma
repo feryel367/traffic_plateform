@@ -1,0 +1,30 @@
+// ─── Traffic Service Schema ───────────────────────────────────────────────────
+// Owns: Zone
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum TrafficLevel {
+  LOW
+  MODERATE
+  HIGH
+  CRITICAL
+}
+
+model Zone {
+  id        String       @id @default(uuid())
+  name      String       @unique
+  density   Int          @default(0) // number of vehicles detected
+  level     TrafficLevel @default(LOW)
+  latitude  Float
+  longitude Float
+  radius    Float        @default(500) // meters
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+}
