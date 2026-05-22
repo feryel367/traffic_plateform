@@ -1,0 +1,35 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL") // postgresql://.../traffic_db?schema=incident
+}
+
+// Enum pour les types d’incidents
+enum IncidentType {
+  ACCIDENT
+  TRAVAUX
+  ROUTE_FERMEE
+  EMBOUTEILLAGE
+}
+
+// Enum pour les statuts d’incidents
+enum IncidentStatus {
+  SIGNALE
+  EN_COURS
+  RESOLU
+}
+
+model Incident {
+  id          String   @id @default(uuid())
+  type        IncidentType
+  status      IncidentStatus @default(SIGNALE)
+  description String
+  zoneId      String
+  reporterId  String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+

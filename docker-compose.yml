@@ -1,0 +1,159 @@
+services:
+  # ─── Database ───────────────────────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: traffic_postgres
+    environment:
+      POSTGRES_USER: traffic_user
+      POSTGRES_PASSWORD: traffic_pass
+      POSTGRES_DB: traffic_db
+    ports:
+      - '5432:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U traffic_user -d traffic_db']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # ─── n8n Automation ─────────────────────────────────────────────────────────
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: traffic_n8n
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      - N8N_BASIC_AUTH_ACTIVE=true
+      - N8N_BASIC_AUTH_USER=admin
+      - N8N_BASIC_AUTH_PASSWORD=admin123
+      - N8N_HOST=0.0.0.0
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=http
+      - WEBHOOK_URL=http://n8n:5678/
+      - NODE_TLS_REJECT_UNAUTHORIZED=0
+    ports:
+      - '5678:5678'
+    volumes:
+      - n8ndata:/home/node/.n8n
+
+  # ─── Auth Service ───────────────────────────────────────────────────────────
+  auth-service:
+    build:
+      context: ./backend/auth-service
+      dockerfile: Dockerfile
+    container_name: traffic_auth
+    environment:
+      DATABASE_URL: postgresql://traffic_user:traffic_pass@postgres:5432/traffic_db?schema=auth
+      JWT_SECRET: super_secret_jwt_key_change_in_prod
+      PORT: 3001
+    ports:
+      - '3001:3001'
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # ─── Vehicle Service ────────────────────────────────────────────────────────
+  vehicle-service:
+    build:
+      context: ./backend/vehicle-service
+      dockerfile: Dockerfile
+    container_name: traffic_vehicle
+    environment:
+      DATABASE_URL: postgresql://traffic_user:traffic_pass@postgres:5432/traffic_db?schema=vehicle
+      JWT_SECRET: super_secret_jwt_key_change_in_prod
+      PORT: 3002
+    ports:
+      - '3002:3002'
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # ─── Traffic Service ────────────────────────────────────────────────────────
+  traffic-service:
+    build:
+      context: ./backend/traffic-service
+      dockerfile: Dockerfile
+    container_name: traffic_zones
+    environment:
+      DATABASE_URL: postgresql://traffic_user:traffic_pass@postgres:5432/traffic_db?schema=traffic
+      JWT_SECRET: super_secret_jwt_key_change_in_prod
+      PORT: 3003
+    ports:
+      - '3003:3003'
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # ─── Incident Service ───────────────────────────────────────────────────────
+  incident-service:
+    build:
+      context: ./backend/incident-service
+      dockerfile: Dockerfile
+    container_name: traffic_incident
+    environment:
+      DATABASE_URL: postgresql://traffic_user:traffic_pass@postgres:5432/traffic_db?schema=incident
+      JWT_SECRET: super_secret_jwt_key_change_in_prod
+      N8N_WEBHOOK_URL: http://n8n:5678/webhook/incident-created
+      PORT: 3004
+    ports:
+      - '3004:3004'
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # ─── Notification Service ───────────────────────────────────────────────────
+  notification-service:
+    build:
+      context: ./backend/notification-service
+      dockerfile: Dockerfile
+    container_name: traffic_notification
+    environment:
+      DATABASE_URL: postgresql://traffic_user:traffic_pass@postgres:5432/traffic_db?schema=notification
+      JWT_SECRET: super_secret_jwt_key_change_in_prod
+      PORT: 3005
+    ports:
+      - '3005:3005'
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # ─── Apollo Federation Gateway ──────────────────────────────────────────────
+  gateway:
+    build:
+      context: ./backend/gateway
+      dockerfile: Dockerfile
+    container_name: traffic_gateway
+    environment:
+      JWT_SECRET: super_secret_jwt_key_change_in_prod
+      AUTH_SERVICE_URL: http://auth-service:3001/graphql
+      VEHICLE_SERVICE_URL: http://vehicle-service:3002/graphql
+      TRAFFIC_SERVICE_URL: http://traffic-service:3003/graphql
+      INCIDENT_SERVICE_URL: http://incident-service:3004/graphql
+      NOTIFICATION_SERVICE_URL: http://notification-service:3005/graphql
+      PORT: 4000
+    ports:
+      - '4000:4000'
+    depends_on:
+      - auth-service
+      - vehicle-service
+      - traffic-service
+      - incident-service
+      - notification-service
+
+  # ─── Next.js Frontend ───────────────────────────────────────────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: traffic_frontend
+    environment:
+      NEXT_PUBLIC_GATEWAY_URL: http://localhost:4000/graphql
+    ports:
+      - '3000:3000'
+    depends_on:
+      - gateway
+
+volumes:
+  pgdata:
+  n8ndata:

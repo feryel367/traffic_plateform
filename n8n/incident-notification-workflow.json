@@ -1,0 +1,85 @@
+{
+  "name": "TrafficOS — Incident Notification Workflow",
+  "nodes": [
+    {
+      "id": "1",
+      "name": "Incident Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [240, 300],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "incident-created",
+        "responseMode": "onReceived",
+        "responseData": "allEntries"
+      }
+    },
+    {
+      "id": "2",
+      "name": "Store Notification",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [480, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "http://notification-service:3005/notifications/webhook",
+        "sendBody": true,
+        "contentType": "json",
+        "body": {
+          "message": "=New {{$json.body.type}} incident reported in zone {{$json.body.zoneId}}: {{$json.body.description}}",
+          "userId": "={{$json.body.reporterId}}",
+          "incidentId": "={{$json.body.incidentId}}"
+        }
+      }
+    },
+    {
+      "id": "3",
+      "name": "Send Email Alert",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2,
+      "position": [720, 200],
+      "parameters": {
+        "fromEmail": "saadaouiferyel958@gmail.com",
+        "toEmail": "saadaouiferyel958@gmail.com",
+        "subject": "=[TrafficOS] New Incident: {{$node['Incident Webhook'].json.body.type}}",
+        "emailFormat": "html",
+        "message": "=<h2>TrafficOS Incident Alert</h2><p><b>Type:</b> {{$node['Incident Webhook'].json.body.type}}</p><p><b>Description:</b> {{$node['Incident Webhook'].json.body.description}}</p><p><b>Zone ID:</b> {{$node['Incident Webhook'].json.body.zoneId}}</p><p><b>Reported at:</b> {{$node['Incident Webhook'].json.body.createdAt}}</p>",
+        "options": {}
+      },
+      "credentials": {
+        "smtp": { "id": "smtp-creds", "name": "SMTP Account" }
+      }
+    },
+    {
+      "id": "4",
+      "name": "Discord Alert (optional)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [720, 400],
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.DISCORD_WEBHOOK_URL}}",
+        "sendBody": true,
+        "contentType": "json",
+        "body": {
+          "content": "=**TrafficOS Incident** | **{{$node['Incident Webhook'].json.body.type}}** in zone `{{$node['Incident Webhook'].json.body.zoneId}}`\n> {{$node['Incident Webhook'].json.body.description}}"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Incident Webhook": {
+      "main": [[
+        { "node": "Store Notification", "type": "main", "index": 0 }
+      ]]
+    },
+    "Store Notification": {
+      "main": [[
+        { "node": "Send Email Alert", "type": "main", "index": 0 },
+        { "node": "Discord Alert (optional)", "type": "main", "index": 0 }
+      ]]
+    }
+  },
+  "active": true,
+  "settings": { "executionOrder": "v1" }
+}
